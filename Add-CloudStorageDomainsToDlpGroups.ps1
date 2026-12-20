@@ -45,6 +45,117 @@ param(
     [switch]$NoFilePicker
 )
 
+#region -- Disclaimer ------------------------------------------------------------
+
+function Confirm-ScriptDisclaimer {
+    <#
+    .SYNOPSIS
+        Shows the disclaimer in a window and ends the run unless the operator accepts it.
+        Falls back to a console prompt (type YES) when no window can be shown.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$ScriptName,
+        [string]$AdditionalText = ''
+    )
+
+    $text = @"
+$ScriptName
+Author: Daniel Metzger
+
+THIS SCRIPT IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM, OUT OF OR IN CONNECTION WITH THE SCRIPT OR ITS USE. USE AT YOUR OWN RISK.
+
+This script is not an official Microsoft product and is not supported under any Microsoft standard support program or service.
+
+Depending on its purpose, this script reads, exports, creates or modifies configuration and resources in the target tenants, subscriptions and services. Before you continue, you are solely responsible for:
+  - Reviewing the full source code and understanding every action it performs.
+  - Having the authorization to access and change the target tenants, subscriptions and services, and to store the data it exports.
+  - Testing in a non-production environment before any production use.
+  - Complying with your organization's change management, security and data protection policies.
+
+All results and changes must be reviewed and validated by qualified personnel before any remediation or operational decision is made. Cloud service and third-party API behavior may change without notice. Any costs incurred through cloud services accessed or provisioned by this script are the sole responsibility of the operator.
+"@
+    if ($AdditionalText) { $text += "`r`n$AdditionalText`r`n" }
+    $text = $text -replace "(?<!`r)`n", "`r`n"
+
+    $accepted = $false
+    $shown    = $false
+    try {
+        Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
+        Add-Type -AssemblyName System.Drawing -ErrorAction Stop
+        [System.Windows.Forms.Application]::EnableVisualStyles()
+
+        $dForm                 = New-Object System.Windows.Forms.Form
+        $dForm.Text            = "$ScriptName - Disclaimer"
+        $dForm.Size            = New-Object System.Drawing.Size(680, 520)
+        $dForm.StartPosition   = 'CenterScreen'
+        $dForm.FormBorderStyle = 'FixedDialog'
+        $dForm.MaximizeBox     = $false
+        $dForm.MinimizeBox     = $false
+        $dForm.TopMost         = $true
+        $dForm.Font            = New-Object System.Drawing.Font('Segoe UI', 9)
+
+        $dText            = New-Object System.Windows.Forms.TextBox
+        $dText.Multiline  = $true
+        $dText.ReadOnly   = $true
+        $dText.ScrollBars = 'Vertical'
+        $dText.WordWrap   = $true
+        $dText.BackColor  = [System.Drawing.SystemColors]::Window
+        $dText.Location   = New-Object System.Drawing.Point(12, 12)
+        $dText.Size       = New-Object System.Drawing.Size(640, 370)
+        $dText.Text       = $text
+        $dForm.Controls.Add($dText)
+
+        $dCheck          = New-Object System.Windows.Forms.CheckBox
+        $dCheck.Text     = 'I have read and accept the disclaimer'
+        $dCheck.Location = New-Object System.Drawing.Point(12, 394)
+        $dCheck.Size     = New-Object System.Drawing.Size(400, 24)
+        $dForm.Controls.Add($dCheck)
+
+        $dOk              = New-Object System.Windows.Forms.Button
+        $dOk.Text         = 'Continue'
+        $dOk.Enabled      = $false
+        $dOk.Location     = New-Object System.Drawing.Point(476, 432)
+        $dOk.Size         = New-Object System.Drawing.Size(90, 28)
+        $dOk.DialogResult = [System.Windows.Forms.DialogResult]::OK
+        $dForm.AcceptButton = $dOk
+        $dForm.Controls.Add($dOk)
+
+        $dCancel              = New-Object System.Windows.Forms.Button
+        $dCancel.Text         = 'Cancel'
+        $dCancel.Location     = New-Object System.Drawing.Point(574, 432)
+        $dCancel.Size         = New-Object System.Drawing.Size(78, 28)
+        $dCancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+        $dForm.CancelButton   = $dCancel
+        $dForm.Controls.Add($dCancel)
+
+        $dCheck.Add_CheckedChanged({ $dOk.Enabled = $dCheck.Checked })
+        $dForm.Add_Shown({ $dCheck.Focus() | Out-Null })
+
+        $shown    = $true
+        $accepted = ($dForm.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) -and $dCheck.Checked
+        $dForm.Dispose()
+    } catch {
+        if ($shown) { throw }
+    }
+
+    if (-not $shown) {
+        Write-Host $text -ForegroundColor Yellow
+        $answer   = Read-Host 'Type YES to accept the disclaimer and continue'
+        $accepted = ($answer -ceq 'YES')
+    }
+
+    if (-not $accepted) {
+        Write-Host 'Disclaimer not accepted. Exiting without changes.' -ForegroundColor Red
+        exit 1
+    }
+    Write-Host 'Disclaimer accepted.' -ForegroundColor DarkGray
+}
+
+#endregion
+
+Confirm-ScriptDisclaimer -ScriptName 'Add-CloudStorageDomainsToDlpGroups.ps1'
+
+
 $ErrorActionPreference = 'Stop'
 
 # --- Progress output -----------------------------------------------------------------
